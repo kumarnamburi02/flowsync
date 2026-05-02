@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FlowSync | AI Team Command Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        navy: { 950: '#020617', 900: '#0f172a', 800: '#1e293b' },
+                        teal: { 400: '#2dd4bf', 500: '#14b8a6', 600: '#0d9488' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Strict Dashboard Architecture */
+        html, body { height: 100vh; overflow: hidden; margin: 0; padding: 0; }
+        .app-container { height: 100vh; display: flex; flex-direction: column; }
+        .dashboard { flex: 1; display: grid; grid-template-columns: 320px 1fr; overflow: hidden; }
+        
+        /* Internal Scrolling Logic */
+        .scroll-y { overflow-y: auto; scrollbar-width: none; }
+        .scroll-y::-webkit-scrollbar { display: none; }
+        
+        .kanban-col-height { height: calc(100vh - 130px); }
+        .sidebar-height { height: calc(100vh - 64px); display: flex; flex-direction: column; }
+        
+        /* Theme Visibility Overrides */
+        .light .sidebar-bg { background-color: #f8fafc; border-right: 1px solid #e2e8f0; }
+        .dark .sidebar-bg { background-color: #0f172a; border-right: 1px solid #1e293b; }
+        
+        .light .card-bg { background-color: #ffffff; border: 1px solid #cbd5e1; color: #1e293b; }
+        .dark .card-bg { background-color: #1e293b; border: 1px solid #334155; color: #f1f5f9; }
+        
+        .sortable-ghost { opacity: 0.2; transform: scale(0.95); border: 2px dashed #14b8a6; }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-navy-950 text-slate-900 dark:text-slate-100 transition-colors">
+
+    <div class="app-container">
+        <!-- HEADER -->
+        <header class="h-16 flex items-center justify-between px-6 border-b border-slate-200 dark:border-navy-800 bg-white dark:bg-navy-950 z-50">
+            <div class="flex flex-col">
+                <div class="flex items-center gap-2">
+                    <h1 class="text-2xl font-black text-teal-600 dark:text-teal-500 leading-none tracking-tighter">⚡ FLOWSYNC</h1>
+                    <div id="team-badge" class="bg-teal-500/10 text-teal-600 dark:text-teal-400 px-2 py-0.5 rounded text-[9px] font-bold border border-teal-500/20">0 ACTIVE</div>
+                </div>
+                <span class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-[0.2em] mt-1">Synchronizing Intelligence, Streamlining Teams</span>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <button onclick="getDigest()" class="bg-slate-900 dark:bg-teal-500 text-white dark:text-navy-950 px-5 py-2.5 rounded-lg font-black text-xs transition-all shadow-md hover:scale-105 active:scale-95 border border-slate-900 dark:border-teal-500">
+                    🤖 GENERATE BRIEF
+                </button>
+                <button onclick="toggleTheme()" class="p-2.5 rounded-xl bg-slate-200 dark:bg-navy-800 hover:bg-slate-300 dark:hover:bg-navy-700 transition-colors">
+                    <span class="dark:hidden">🌙</span><span class="hidden dark:block">☀️</span>
+                </button>
+            </div>
+        </header>
+
+        <main class="dashboard">
+            <!-- SIDEBAR -->
+            <aside class="sidebar-bg sidebar-height p-5 flex flex-col min-h-0">
+                <!-- POST STANDUP + SENTIMENT -->
+                <section class="space-y-4 mb-6">
+                    <h2 class="text-[10px] font-black text-slate-500 uppercase tracking-widest">Team Sync</h2>
+                    <div class="space-y-2.5">
+                        <input id="userName" type="text" placeholder="Member Name" class="w-full p-2.5 text-xs rounded-lg bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-800 outline-none focus:ring-1 ring-teal-500">
+                        <textarea id="standupText" rows="3" placeholder="What's your update?" class="w-full p-2.5 text-xs rounded-lg bg-white dark:bg-navy-950 border border-slate-300 dark:border-navy-800 outline-none focus:ring-1 ring-teal-500 resize-none"></textarea>
+                        
+                        <!-- SENTIMENT: INTEGRATED INTO POST BOX -->
+                        <div class="bg-white/50 dark:bg-navy-950/50 p-2 rounded-lg border border-slate-200 dark:border-navy-800 flex justify-between items-center">
+                            <span class="text-[9px] font-black text-slate-400 uppercase ml-1 tracking-tighter">Mood Check:</span>
+                            <div class="flex gap-2.5">
+                                <button onclick="sendMood('😊')" class="text-base hover:scale-125 transition-transform">😊</button>
+                                <button onclick="sendMood('😐')" class="text-base hover:scale-125 transition-transform">😐</button>
+                                <button onclick="sendMood('😟')" class="text-base hover:scale-125 transition-transform">😟</button>
+                                <button onclick="sendMood('🔥')" class="text-base hover:scale-125 transition-transform">🔥</button>
+                            </div>
+                        </div>
+
+                        <div class="flex gap-2">
+                            <button id="voiceBtn" class="px-3 rounded-lg border border-red-500/20 text-red-500 bg-red-500/5 hover:bg-red-500 hover:text-white transition-all">🎤</button>
+                            <button onclick="submitStandup()" id="submitBtn" class="flex-1 bg-teal-600 dark:bg-teal-500 text-white dark:text-navy-950 py-2.5 rounded-lg text-xs font-black hover:opacity-90 transition-all">SYNC TO AI</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- WORKLOAD (INTERNAL SCROLL) -->
+                <section class="flex-1 flex flex-col min-h-0 border-t border-slate-200 dark:border-navy-800 pt-5">
+                    <h2 class="text-[10px] font-black text-slate-500 uppercase tracking-widest mb-4">Workload Balance</h2>
+                    <div id="workload-list" class="scroll-y flex-1 space-y-4 pr-1">
+                        <p class="text-[10px] text-slate-400 italic">No activity detected...</p>
+                    </div>
+                </section>
+            </aside>
+
+            <!-- KANBAN BOARD -->
+            <section class="p-6 relative bg-slate-100/50 dark:bg-navy-950">
+                <!-- AI BRIEF OVERLAY -->
+                <div id="digestBox" class="hidden absolute top-0 left-0 w-full p-6 z-40 bg-slate-100/98 dark:bg-navy-950/98 grid grid-cols-3 gap-6 border-b border-teal-500/30 backdrop-blur-xl"></div>
+
+                <div class="grid grid-cols-4 gap-6 h-full">
+                    <!-- TODO -->
+                    <div class="flex flex-col gap-3">
+                        <h3 class="text-[10px] font-black text-slate-400 px-2 tracking-widest uppercase flex items-center gap-2">
+                            <span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span> Todo
+                        </h3>
+                        <div id="col-todo" class="kanban-col-height scroll-y p-3 rounded-2xl bg-slate-200/50 dark:bg-navy-900/40 border border-slate-300 dark:border-transparent" data-status="todo"></div>
+                    </div>
+                    <!-- DOING -->
+                    <div class="flex flex-col gap-3">
+                        <h3 class="text-[10px] font-black text-blue-500 px-2 tracking-widest uppercase flex items-center gap-2">
+                            <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span> In Progress
+                        </h3>
+                        <div id="col-in-progress" class="kanban-col-height scroll-y p-3 rounded-2xl bg-blue-500/5 dark:bg-blue-500/10 border border-blue-500/10" data-status="in-progress"></div>
+                    </div>
+                    <!-- BLOCKED -->
+                    <div class="flex flex-col gap-3">
+                        <h3 class="text-[10px] font-black text-red-500 px-2 tracking-widest uppercase flex items-center gap-2">
+                            <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span> Blocked
+                        </h3>
+                        <div id="col-blocked" class="kanban-col-height scroll-y p-3 rounded-2xl bg-red-500/5 dark:bg-red-500/10 border border-red-500/10" data-status="blocked"></div>
+                    </div>
+                    <!-- DONE -->
+                    <div class="flex flex-col gap-3">
+                        <h3 class="text-[10px] font-black text-teal-500 px-2 tracking-widest uppercase flex items-center gap-2">
+                            <span class="w-1.5 h-1.5 rounded-full bg-teal-500"></span> Done
+                        </h3>
+                        <div id="col-done" class="kanban-col-height scroll-y p-3 rounded-2xl bg-teal-500/5 dark:bg-teal-500/10 border border-teal-500/10" data-status="done"></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const BACKEND_URL = "http://localhost:8000";
+        const firebaseConfig = {
+            apiKey: "AIzaSyBUmVn3OCZTfi4ZpG4fDph-Gd8VS8PI29g",
+            authDomain: "standupai-b5324.firebaseapp.com",
+            projectId: "standupai-b5324"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        function toggleTheme() { document.documentElement.classList.toggle('dark'); }
+
+        // Sortable Implementation
+        document.querySelectorAll('.scroll-y[data-status]').forEach(el => {
+            new Sortable(el, {
+                group: 'kanban',
+                animation: 200,
+                ghostClass: 'sortable-ghost',
+                onEnd: async (evt) => {
+                    const taskId = evt.item.dataset.id;
+                    const newStatus = evt.to.dataset.status;
+                    await fetch(`${BACKEND_URL}/api/tasks/${taskId}`, {
+                        method: 'PATCH',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ status: newStatus })
+                    });
+                }
+            });
+        });
+
+        // Real-time Data Listener
+        db.collection("tasks").onSnapshot(snapshot => {
+            document.querySelectorAll(".kanban-col-height").forEach(c => c.innerHTML = "");
+            const workloadBox = document.getElementById('workload-list');
+            workloadBox.innerHTML = "";
+            let owners = {};
+
+            snapshot.docs.forEach(doc => {
+                const task = { ...doc.data(), id: doc.id };
+                owners[task.owner] = (owners[task.owner] || 0) + 1;
+                
+                const card = document.createElement('div');
+                card.className = "card-bg p-4 rounded-xl mb-4 shadow-sm cursor-grab active:cursor-grabbing hover:shadow-md transition-all border";
+                card.dataset.id = task.id;
+                
+                // PRIORITY COLOR
+                const pColor = task.priority === 'high' ? 'bg-red-500/10 text-red-500' : 
+                               task.priority === 'medium' ? 'bg-amber-500/10 text-amber-500' : 'bg-slate-500/10 text-slate-500';
+
+                card.innerHTML = `
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-[8px] font-black uppercase px-2 py-0.5 rounded ${pColor}">${task.priority}</span>
+                        ${task.status === 'blocked' ? '<span class="text-red-500 text-[10px] animate-pulse">⚠️</span>' : ''}
+                    </div>
+                    <p class="text-[11px] font-bold leading-tight mb-2">${task.title}</p>
+                    <p class="text-[9px] leading-relaxed opacity-60 italic mb-3 line-clamp-2">${task.description || 'No additional details.'}</p>
+                    <div class="flex items-center gap-2 border-t border-slate-100 dark:border-navy-800 pt-3">
+                        <div class="w-5 h-5 rounded-full bg-slate-900 dark:bg-teal-500 text-[8px] flex items-center justify-center text-white dark:text-navy-950 font-black">
+                            ${task.owner.substring(0,2).toUpperCase()}
+                        </div>
+                        <span class="text-[9px] font-bold opacity-70">${task.owner}</span>
+                    </div>
+                `;
+                document.getElementById(`col-${task.status}`).appendChild(card);
+            });
+
+            Object.entries(owners).forEach(([name, count]) => {
+                const color = count >= 5 ? 'bg-red-500' : 'bg-teal-500';
+                workloadBox.innerHTML += `
+                    <div class="bg-white/50 dark:bg-navy-950/50 p-3 rounded-lg border border-slate-200 dark:border-navy-800">
+                        <div class="flex justify-between text-[9px] font-black mb-1.5 uppercase tracking-tighter">
+                            <span>${name}</span>
+                            <span class="text-teal-500">${count} TASKS</span>
+                        </div>
+                        <div class="w-full bg-slate-200 dark:bg-navy-900 h-1 rounded-full overflow-hidden">
+                            <div class="${color} h-full transition-all duration-700" style="width: ${Math.min(count*20, 100)}%"></div>
+                        </div>
+                    </div>
+                `;
+            });
+            document.getElementById('team-badge').innerText = `${Object.keys(owners).length} ACTIVE`;
+        });
+
+        async function submitStandup() {
+            const btn = document.getElementById('submitBtn');
+            btn.innerText = "WAIT...";
+            await fetch(`${BACKEND_URL}/api/standup`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ 
+                    person: document.getElementById('userName').value || "Guest", 
+                    text: document.getElementById('standupText').value 
+                })
+            });
+            document.getElementById('standupText').value = "";
+            btn.innerText = "SYNC TO AI";
+        }
+
+        async function getDigest() {
+            const box = document.getElementById('digestBox');
+            box.classList.remove('hidden');
+            box.innerHTML = "<div class='col-span-3 text-center py-10 font-black text-teal-600 dark:text-teal-500 animate-pulse'>SYNTHESIZING INTELLIGENCE BRIEF...</div>";
+            const res = await fetch(`${BACKEND_URL}/api/digest`);
+            const data = await res.json();
+            box.innerHTML = `
+                <div class="p-5 bg-white dark:bg-navy-900 rounded-2xl border border-slate-300 dark:border-navy-800 shadow-xl">
+                    <h4 class="text-[10px] font-black text-green-600 dark:text-green-500 uppercase tracking-widest mb-3 italic">Today's Wins</h4>
+                    <p class="text-xs leading-relaxed opacity-80">${data.digest.wins}</p>
+                </div>
+                <div class="p-5 bg-white dark:bg-navy-900 rounded-2xl border border-slate-300 dark:border-navy-800 shadow-xl">
+                    <h4 class="text-[10px] font-black text-red-600 dark:text-red-500 uppercase tracking-widest mb-3 italic">Risks & Blockers</h4>
+                    <p class="text-xs leading-relaxed opacity-80">${data.digest.risks}</p>
+                </div>
+                <div class="p-5 bg-white dark:bg-navy-900 rounded-2xl border border-slate-300 dark:border-navy-800 shadow-xl">
+                    <h4 class="text-[10px] font-black text-blue-600 dark:text-blue-500 uppercase tracking-widest mb-3 italic">Strategy</h4>
+                    <p class="text-xs leading-relaxed opacity-80">${data.digest.priorities}</p>
+                </div>
+                <button onclick="this.parentElement.classList.add('hidden')" class="col-span-3 text-[10px] font-black text-slate-400 hover:text-teal-500 mt-2">CLOSE BRIEF</button>
+            `;
+        }
+
+        async function sendMood(emoji) {
+            await fetch(`${BACKEND_URL}/api/mood`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ person: document.getElementById('userName').value || "Anon", emoji })
+            });
+        }
+
+        const voiceBtn = document.getElementById('voiceBtn');
+        if ('webkitSpeechRecognition' in window) {
+            const recognition = new webkitSpeechRecognition();
+            voiceBtn.onclick = () => {
+                recognition.start();
+                voiceBtn.classList.add('bg-red-500', 'text-white', 'animate-pulse');
+            };
+            recognition.onresult = (e) => {
+                document.getElementById('standupText').value = e.results[0][0].transcript;
+                voiceBtn.classList.remove('bg-red-500', 'text-white', 'animate-pulse');
+            };
+        }
+    </script>
+</body>
+</html>
